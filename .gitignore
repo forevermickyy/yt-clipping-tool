@@ -1,0 +1,11 @@
+node_modules/
+.tools/
+.next/
+out/
+build/
+coverage/
+.env*
+!.env.example
+.env.local
+data/
+*.tsbuildinfo

@@ -1,0 +1,11 @@
+.git
+.next
+.tools
+node_modules
+data
+coverage
+out
+build
+*.tsbuildinfo
+.env*
+!.env.example

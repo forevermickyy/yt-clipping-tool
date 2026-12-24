@@ -12,7 +12,7 @@ export async function POST() {
 
   const secret = process.env.PAYSTACK_SECRET_KEY;
   const plan = process.env.PAYSTACK_PLAN_CODE;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const appUrl = process.env.APP_URL;
   const expectedAmount = Number(process.env.PAYSTACK_EXPECTED_AMOUNT_SUBUNITS);
   const currency = process.env.PAYSTACK_CURRENCY;
   if (

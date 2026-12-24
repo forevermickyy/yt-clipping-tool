@@ -6,13 +6,13 @@ Clips are not saved to a library or database. The worker creates each MP4 in the
 
 ## Local development
 
-1. Install Node.js 22.13 or later and Python 3. Install `yt-dlp` and the bundled FFmpeg binary with `python -m pip install yt-dlp imageio-ffmpeg`.
+1. Install Node.js 22.13 or later and Python 3. Install `yt-dlp` and its bundled FFmpeg binary with `python3 -m pip install yt-dlp imageio-ffmpeg`.
 2. Copy `.env.example` to `.env.local`; add your Clerk keys and, if using Premium, a Paystack **monthly GHS plan**.
-3. Set `PAYSTACK_PLAN_CODE` to the plan code from Paystack, `PAYSTACK_EXPECTED_AMOUNT_SUBUNITS` to its exact amount in pesewas, and `NEXT_PUBLIC_APP_URL` to the canonical app origin. For example, GHS 49.99 is `4999`.
+3. Set `PAYSTACK_PLAN_CODE` to the plan code from Paystack, `PAYSTACK_EXPECTED_AMOUNT_SUBUNITS` to its exact amount in pesewas, and `APP_URL` to the canonical app origin. For example, GHS 49.99 is `4999`.
 4. Set `PYTHON_EXECUTABLE` to the Python executable where `yt-dlp` and `imageio-ffmpeg` are installed. On Windows this may be the full path to `python.exe`.
 5. Run `npm ci`, then `npm run dev`.
 
-The app runs at `http://localhost:3000`.
+The app runs at `http://localhost:3000`. The worker uses `python3` unless `PYTHON_EXECUTABLE` is set.
 
 ## Paystack setup
 
@@ -23,32 +23,17 @@ The app runs at `http://localhost:3000`.
 
 ## Deploying live
 
-This app runs `yt-dlp` and FFmpeg synchronously and a clip can take several minutes. Deploy it to a Linux VPS or another long-running Node.js host that supports Node.js 22.13+, Python 3, outbound requests to YouTube and Paystack, temporary disk space, and requests lasting up to 15 minutes. A static host or short-timeout serverless function is not suitable for this worker.
+The clip worker runs synchronously for up to 15 minutes and needs Python 3, FFmpeg, temporary disk space, and outbound access to YouTube and Paystack. The included Dockerfile supplies the worker dependencies. A paid Render web service is a straightforward first host; its web services support long responses and Docker deployments. Keep request and concurrency limits in place because each clip occupies server resources until its download finishes.
 
-1. **Prepare the host.** Install Node.js 22.13 or later and Python 3. Check that the host allows enough CPU, memory, temporary disk space, and request time for the maximum clip length and resolution you offer.
-2. **Install the worker dependencies in a virtual environment.** For example:
+1. **Commit and push the deployment files.** Push the `Dockerfile`, `.dockerignore`, and `requirements-worker.txt` along with the app changes to GitHub.
+2. **Create a Render web service.** In Render, choose **New → Web Service**, connect the GitHub repository and branch, select **Docker**, and use the root `Dockerfile`. Choose an always-on paid plan with enough CPU, memory, and temporary disk for the clip sizes you offer. No persistent disk is required because clips are temporary.
+3. **Set service environment variables.** Add `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` using the production `pk_live_` key, `CLERK_SECRET_KEY` using the matching production `sk_live_` key, `APP_URL=https://YOUR_DOMAIN`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_CODE`, `PAYSTACK_EXPECTED_AMOUNT_SUBUNITS`, and `PAYSTACK_CURRENCY=GHS`. The Dockerfile uses the public Clerk key at build time; keep secret keys out of build arguments and the repository. It sets `PYTHON_EXECUTABLE` inside the container.
+4. **Deploy and check the logs.** Render builds the Docker image from each commit and starts the service on its assigned port.
+5. **Connect your domain and Clerk production instance.** Add the domain in Render and configure its DNS records. In Clerk, create/activate a production instance for that domain, configure sign-in methods and redirect URLs, then use its production keys in Render. Redeploy after changing the publishable key.
+6. **Enable Paystack live mode.** Use the live GHS plan and live secret key. Set the webhook URL to `https://YOUR_DOMAIN/api/paystack/webhook`, enable `charge.success`, and verify delivery from Paystack.
+7. **Smoke-test the live site.** Check sign-up/sign-in, a permitted 480p download, Premium checkout, webhook activation, cancellation, and interrupted downloads. Watch logs and CPU, memory, and temporary disk usage while testing concurrent jobs.
 
-   ```sh
-   python3 -m venv /opt/ytclip-venv
-   /opt/ytclip-venv/bin/python -m pip install --upgrade pip yt-dlp imageio-ffmpeg
-   ```
-
-3. **Build the app.** Clone the repository onto the host, install dependencies, and build the standalone Next.js output:
-
-   ```sh
-   npm ci
-   npm run build
-   ```
-
-   The build also copies `clip.py` and the static assets into `.next/standalone`.
-4. **Configure runtime environment variables securely.** Provide the variables from `.env.example` through the host's secret manager or a root-readable environment file. Set `PYTHON_EXECUTABLE=/opt/ytclip-venv/bin/python`, production Clerk keys, `NEXT_PUBLIC_APP_URL=https://YOUR_DOMAIN`, and production Paystack credentials and plan details. Do not commit `.env.local` or copy it into a public web directory.
-5. **Run the standalone server as a managed service.** Set its working directory to the app's `.next/standalone` directory, set `PORT=3000` and `HOSTNAME=127.0.0.1`, and start it with `node server.js`. Use systemd, the host's process manager, or an equivalent service manager so it restarts after a failure or reboot.
-6. **Connect the domain with HTTPS.** Point DNS to the host and configure a reverse proxy such as Caddy or Nginx with a valid TLS certificate. Set proxy/read timeouts to at least 900 seconds and ensure proxy buffering does not interfere with the MP4 response stream.
-7. **Finish provider configuration.** Add the production domain to Clerk's allowed origins/redirect settings. In Paystack, switch to live credentials and set the webhook URL to `https://YOUR_DOMAIN/api/paystack/webhook`; enable the `charge.success` event.
-8. **Smoke-test before launch.** Test sign-in, a permitted 480p download, Premium checkout and webhook activation, cancellation, and a failed/cancelled download. Confirm temporary files disappear after both successful and interrupted transfers.
-9. **Protect capacity.** Apply request and concurrency limits at the reverse proxy or host, monitor CPU, memory, temporary disk usage, and logs, and set alerts. Concurrent 4K jobs can consume substantial resources.
-
-The old `data/clips` directory from versions with a saved library is no longer used and is not automatically deleted, to avoid removing existing files without confirmation. Remove any old contents manually if you no longer need them.
+Before launch, run the production build and typecheck locally, configure request/concurrency limits, and publish privacy, billing/cancellation, and support information.
 
 ## Plans and usage
 
